@@ -1,57 +1,73 @@
 # Architecture Overview
 
 ## Goal
-Provide a brief, readable overview of how your chatbot works:
-- ingestion
-- indexing
-- retrieval + grounding with citations
-- memory writing
-- optional safe tool execution
-
-Keep this short (1–2 pages).
-
----
+Deliver a minimal, reproducible CLI chatbot that demonstrates:
+- file ingestion and indexing
+- retrieval with explicit citations
+- selective memory persistence
+- judge-friendly end-to-end sanity output
 
 ## High-Level Flow
 
-### 1) Ingestion (Upload → Parse → Chunk)
-- Supported inputs:
-- Parsing approach:
-- Chunking strategy:
-- Metadata captured per chunk (recommended):
-  - source filename
-  - page/section (if available)
-  - chunk_id
+### 1) Ingestion (Upload -> Parse -> Chunk)
+- Supported inputs: local files and directories (currently tested with `.txt`)
+- Parsing approach: `SimpleDirectoryReader` from LlamaIndex
+- Chunking strategy: `SentenceSplitter(chunk_size=512, chunk_overlap=50)`
+- Metadata captured per chunk:
+  - `file_name` from loader metadata
+  - synthetic `chunk_id` (format: `<source>-<doc_idx>-<node_idx>`)
 
 ### 2) Indexing / Storage
-- Vector store choice (FAISS/Chroma/pgvector/etc):
-- Persistence:
-- Optional lexical index (BM25):
+- Vector store: Chroma via `llama-index-vector-stores-chroma`
+- Persistence: local disk at `vector_store/chroma`
+- Collection name: `rag_docs`
+- Embeddings: `MockEmbedding(embed_dim=384)` for deterministic local runs without external keys
 
 ### 3) Retrieval + Grounded Answering
-- Retrieval method (top-k, filters, reranking):
-- How citations are built:
-  - citation includes: source, locator (page/section), snippet
+- Retrieval method: top-k vector retrieval (`similarity_top_k`, default 3)
+- Answer construction:
+  - retrieve relevant chunks
+  - synthesize response from retrieved text only
+  - attach citations from retrieved nodes
+- Citation shape:
+  - `source`: filename
+  - `locator`: chunk id
+  - `snippet`: excerpt (trimmed)
 - Failure behavior:
-  - what happens when retrieval is empty/low confidence
+  - if retrieval is empty, return `I could not find this in the uploaded documents.`
+  - no fabricated citations are returned in this case
 
 ### 4) Memory System (Selective)
-- What counts as “high-signal” memory:
-- What you explicitly do NOT store (PII/secrets/raw transcript):
-- How you decide when to write:
-- Format written to:
+- High-signal memory definition:
+  - stable user preferences and reusable org-level learnings
+- Explicitly not stored:
+  - raw transcript dumps
+  - secrets/sensitive content
+- Write decision:
+  - append concise bullet with date stamp
+  - dedupe based on existing content match
+- Output targets:
   - `USER_MEMORY.md`
   - `COMPANY_MEMORY.md`
 
-### 5) Optional: Safe Tooling (Open-Meteo)
-- Tool interface shape:
-- Safety boundaries:
-  - timeouts
-  - restricted imports / sandbox isolation
-  - network access rules (if applicable)
-
----
+### 5) Sanity / Evaluation Flow
+- `make sanity` runs: `python -m app.cli sanity --output artifacts/sanity_output.json`
+- Sanity command executes:
+  - ingest sample doc
+  - run QA with citations
+  - write/select memory entries
+  - emit evaluator JSON with keys: `implemented_features`, `qa`, `demo`
+- Validator: `scripts/verify_output.py`
 
 ## Tradeoffs & Next Steps
-- Why this design?
-- What you would improve with more time:
+- Why this design:
+  - prioritizes fast setup, deterministic local execution, and evaluator compatibility
+- Current limitations:
+  - answer synthesis is retrieval-based, not yet LLM-generated
+  - no hybrid retrieval/reranker
+  - no production-grade PDF metadata extraction
+- Next improvements:
+  - add LLM grounded generation with strict citation policy
+  - add PDF page-aware parsing and richer metadata
+  - add hybrid retrieval (vector + lexical) and reranking
+  - add tests for retrieval-failure and citation integrity
