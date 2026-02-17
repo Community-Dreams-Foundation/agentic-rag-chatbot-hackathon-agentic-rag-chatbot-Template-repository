@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
+from types import SimpleNamespace
 from typing import Any, Iterable
 
 from app.config import COLLECTION_NAME, DEFAULT_TOP_K, VECTOR_DB_DIR
@@ -155,6 +157,56 @@ def _synthesize_with_llm(question: str, citations: list[Citation]) -> tuple[str,
     return None
 
 
+def _normalize_scores(values: list[float]) -> list[float]:
+    if not values:
+        return []
+    low = min(values)
+    high = max(values)
+    if high == low:
+        return [1.0 for _ in values]
+    return [(v - low) / (high - low) for v in values]
+
+
+def _tokenize(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _lexical_overlap_score(question: str, text: str) -> float:
+    q_tokens = _tokenize(question)
+    if not q_tokens:
+        return 0.0
+    d_tokens = _tokenize(text)
+    if not d_tokens:
+        return 0.0
+    overlap = q_tokens.intersection(d_tokens)
+    return len(overlap) / len(q_tokens)
+
+
+def _hybrid_rerank(question: str, retrieved: list, top_k: int) -> list:
+    if not retrieved:
+        return []
+
+    vector_scores = [float(item.score or 0.0) for item in retrieved]
+    lexical_scores = [_lexical_overlap_score(question, str(getattr(item.node, "text", ""))) for item in retrieved]
+    vector_norm = _normalize_scores(vector_scores)
+    lexical_norm = _normalize_scores(lexical_scores)
+
+    try:
+        vector_weight = float(os.getenv("VECTOR_WEIGHT", "0.65"))
+    except ValueError:
+        vector_weight = 0.65
+    vector_weight = max(0.0, min(1.0, vector_weight))
+    lexical_weight = 1.0 - vector_weight
+
+    blended = []
+    for item, v_score, l_score in zip(retrieved, vector_norm, lexical_norm):
+        score = (vector_weight * v_score) + (lexical_weight * l_score)
+        blended.append(SimpleNamespace(node=item.node, score=score))
+
+    blended.sort(key=lambda x: float(x.score or 0.0), reverse=True)
+    return blended[:top_k]
+
+
 def _is_low_confidence(retrieved: list) -> bool:
     """Return True only for clearly weak normalized similarity scores."""
     scored = [float(item.score) for item in retrieved if getattr(item, "score", None) is not None]
@@ -218,7 +270,7 @@ def _load_index() -> Any:
 
 def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
     index = _load_index()
-    retriever = index.as_retriever(similarity_top_k=top_k)
+    retriever = index.as_retriever(similarity_top_k=max(top_k * 4, top_k))
     retrieved = retriever.retrieve(question)
 
     citations: list[Citation] = []
@@ -238,7 +290,9 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
             answer_mode="low_confidence",
         )
 
-    for node_with_score in retrieved:
+    reranked = _hybrid_rerank(question=question, retrieved=retrieved, top_k=top_k)
+
+    for node_with_score in reranked:
         node = node_with_score.node
         citations.append(_build_citation(node))
 
