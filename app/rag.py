@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from typing import Iterable
 
@@ -25,6 +26,7 @@ class QAResult:
     question: str
     answer: str
     citations: list[Citation]
+    answer_mode: str
 
 
 def _build_vector_store() -> ChromaVectorStore:
@@ -37,6 +39,95 @@ def _build_vector_store() -> ChromaVectorStore:
 def _configure_settings() -> None:
     # Deterministic local embeddings avoid external API dependency for sanity runs.
     Settings.embed_model = MockEmbedding(embed_dim=384)
+
+
+def _build_context(citations: list[Citation]) -> str:
+    lines: list[str] = []
+    for idx, c in enumerate(citations, start=1):
+        lines.append(f"[C{idx}] source={c.source} locator={c.locator}")
+        lines.append(c.snippet)
+    return "\n".join(lines)
+
+
+def _fallback_answer(citations: list[Citation]) -> str:
+    answer_lines = ["Based on the retrieved context:"]
+    for idx, c in enumerate(citations[:2], start=1):
+        answer_lines.append(f"{idx}. {c.snippet}")
+    return "\n".join(answer_lines)
+
+
+def _build_prompt(question: str, citations: list[Citation]) -> str:
+    context = _build_context(citations)
+    return (
+        "You are a grounded assistant. Answer ONLY from the provided context.\n"
+        "If the context is insufficient, say: "
+        "'I could not find this in the uploaded documents.'\n"
+        "Cite supporting evidence inline with tags like [C1], [C2].\n\n"
+        f"Question: {question}\n\n"
+        "Context:\n"
+        f"{context}\n\n"
+        "Answer:"
+    )
+
+
+def _try_openai(question: str, citations: list[Citation]) -> str | None:
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        return None
+
+    try:
+        from llama_index.llms.openai import OpenAI
+    except Exception:
+        return None
+
+    model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    llm = OpenAI(model=model, api_key=api_key, temperature=0)
+    try:
+        response = llm.complete(_build_prompt(question, citations))
+    except Exception:
+        return None
+
+    text = str(response).strip()
+    if not text:
+        return None
+    return text
+
+
+def _try_ollama(question: str, citations: list[Citation]) -> str | None:
+    try:
+        from llama_index.llms.ollama import Ollama
+    except Exception:
+        return None
+
+    model = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
+    base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    llm = Ollama(model=model, base_url=base_url, request_timeout=60.0)
+
+    try:
+        response = llm.complete(_build_prompt(question, citations))
+    except Exception:
+        return None
+
+    text = str(response).strip()
+    if not text:
+        return None
+    return text
+
+
+def _synthesize_with_llm(question: str, citations: list[Citation]) -> tuple[str, str] | None:
+    provider = os.getenv("LLM_PROVIDER", "auto").lower()
+
+    if provider in ("openai", "auto"):
+        text = _try_openai(question, citations)
+        if text:
+            return text, "openai"
+
+    if provider in ("ollama", "auto"):
+        text = _try_ollama(question, citations)
+        if text:
+            return text, "ollama"
+
+    return None
 
 
 def ingest_path(path: Path) -> int:
@@ -88,6 +179,7 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
             question=question,
             answer="I could not find this in the uploaded documents.",
             citations=[],
+            answer_mode="no_retrieval",
         )
 
     for node_with_score in retrieved:
@@ -97,11 +189,13 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
         snippet = " ".join(node.text.strip().split())[:240]
         citations.append(Citation(source=source, locator=locator, snippet=snippet))
 
-    answer_lines = ["Based on the retrieved context:"]
-    for idx, c in enumerate(citations[:2], start=1):
-        answer_lines.append(f"{idx}. {c.snippet}")
+    answer_mode = "retrieved_fallback"
+    answer = _fallback_answer(citations)
+    llm_result = _synthesize_with_llm(question=question, citations=citations)
+    if llm_result:
+        answer, answer_mode = llm_result
 
-    return QAResult(question=question, answer="\n".join(answer_lines), citations=citations)
+    return QAResult(question=question, answer=answer, citations=citations, answer_mode=answer_mode)
 
 
 def ingest_many(paths: Iterable[Path]) -> int:
@@ -109,4 +203,3 @@ def ingest_many(paths: Iterable[Path]) -> int:
     for path in paths:
         total += ingest_path(path)
     return total
-

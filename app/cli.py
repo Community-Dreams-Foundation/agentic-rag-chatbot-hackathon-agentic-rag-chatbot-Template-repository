@@ -29,6 +29,7 @@ def ask_cmd(
 ) -> None:
     """Query the indexed content and print grounded answer with citations."""
     result = ask(question=question, top_k=top_k)
+    typer.echo(f"Answer mode: {result.answer_mode}")
     typer.echo(result.answer)
     if not result.citations:
         typer.echo("Citations: none")
