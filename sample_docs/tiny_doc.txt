@@ -1,0 +1,4 @@
+Project Helios reduces indexing latency by 38 percent after batching.
+The system currently supports TXT and PDF ingestion.
+A known limitation is weak performance on scanned PDFs.
+
