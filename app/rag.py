@@ -23,6 +23,31 @@ class QAResult:
     answer_mode: str
 
 
+def _build_locator(metadata: dict[str, Any]) -> str:
+    chunk_id = str(metadata.get("chunk_id", "chunk-unknown"))
+    extras: list[str] = []
+
+    for key in ("page_label", "page_number", "page", "page_num"):
+        if key in metadata and metadata.get(key) is not None:
+            extras.append(f"page={metadata[key]}")
+            break
+
+    if metadata.get("section"):
+        extras.append(f"section={metadata['section']}")
+
+    if extras:
+        return f"{chunk_id}; " + "; ".join(extras)
+    return chunk_id
+
+
+def _build_citation(node: Any) -> Citation:
+    metadata = getattr(node, "metadata", {}) or {}
+    source = str(metadata.get("file_name", "unknown"))
+    locator = _build_locator(metadata)
+    snippet = " ".join(str(getattr(node, "text", "")).strip().split())[:240]
+    return Citation(source=source, locator=locator, snippet=snippet)
+
+
 def _build_vector_store() -> Any:
     import chromadb
     from llama_index.vector_stores.chroma import ChromaVectorStore
@@ -215,10 +240,7 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
 
     for node_with_score in retrieved:
         node = node_with_score.node
-        source = str(node.metadata.get("file_name", "unknown"))
-        locator = str(node.metadata.get("chunk_id", "chunk-unknown"))
-        snippet = " ".join(node.text.strip().split())[:240]
-        citations.append(Citation(source=source, locator=locator, snippet=snippet))
+        citations.append(_build_citation(node))
 
     answer_mode = "retrieved_fallback"
     answer = _fallback_answer(citations)
