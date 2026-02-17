@@ -3,13 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path
-from typing import Iterable
-
-import chromadb
-from llama_index.core import Settings, SimpleDirectoryReader, StorageContext, VectorStoreIndex
-from llama_index.core.embeddings import MockEmbedding
-from llama_index.core.node_parser import SentenceSplitter
-from llama_index.vector_stores.chroma import ChromaVectorStore
+from typing import Any, Iterable
 
 from app.config import COLLECTION_NAME, DEFAULT_TOP_K, VECTOR_DB_DIR
 
@@ -29,7 +23,10 @@ class QAResult:
     answer_mode: str
 
 
-def _build_vector_store() -> ChromaVectorStore:
+def _build_vector_store() -> Any:
+    import chromadb
+    from llama_index.vector_stores.chroma import ChromaVectorStore
+
     VECTOR_DB_DIR.mkdir(parents=True, exist_ok=True)
     client = chromadb.PersistentClient(path=str(VECTOR_DB_DIR))
     collection = client.get_or_create_collection(COLLECTION_NAME)
@@ -37,6 +34,9 @@ def _build_vector_store() -> ChromaVectorStore:
 
 
 def _configure_settings() -> None:
+    from llama_index.core import Settings
+    from llama_index.core.embeddings import MockEmbedding
+
     # Deterministic local embeddings avoid external API dependency for sanity runs.
     Settings.embed_model = MockEmbedding(embed_dim=384)
 
@@ -130,7 +130,28 @@ def _synthesize_with_llm(question: str, citations: list[Citation]) -> tuple[str,
     return None
 
 
+def _is_low_confidence(retrieved: list) -> bool:
+    """Return True only for clearly weak normalized similarity scores."""
+    scored = [float(item.score) for item in retrieved if getattr(item, "score", None) is not None]
+    if not scored:
+        return False
+
+    best_score = max(scored)
+    try:
+        min_score = float(os.getenv("RETRIEVAL_MIN_SCORE", "0.15"))
+    except ValueError:
+        min_score = 0.15
+
+    # Apply threshold only when score appears normalized to [0, 1].
+    if 0.0 <= best_score <= 1.0:
+        return best_score < min_score
+    return False
+
+
 def ingest_path(path: Path) -> int:
+    from llama_index.core import SimpleDirectoryReader, StorageContext, VectorStoreIndex
+    from llama_index.core.node_parser import SentenceSplitter
+
     _configure_settings()
     vector_store = _build_vector_store()
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
@@ -162,7 +183,9 @@ def ingest_path(path: Path) -> int:
     return len(nodes)
 
 
-def _load_index() -> VectorStoreIndex:
+def _load_index() -> Any:
+    from llama_index.core import VectorStoreIndex
+
     _configure_settings()
     vector_store = _build_vector_store()
     return VectorStoreIndex.from_vector_store(vector_store=vector_store)
@@ -180,6 +203,14 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
             answer="I could not find this in the uploaded documents.",
             citations=[],
             answer_mode="no_retrieval",
+        )
+
+    if _is_low_confidence(retrieved):
+        return QAResult(
+            question=question,
+            answer="I could not find this in the uploaded documents.",
+            citations=[],
+            answer_mode="low_confidence",
         )
 
     for node_with_score in retrieved:
