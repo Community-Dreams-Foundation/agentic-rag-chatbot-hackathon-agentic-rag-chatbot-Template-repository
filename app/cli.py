@@ -5,6 +5,7 @@ from pathlib import Path
 
 import typer
 
+from app.memory import decide_memory_write, read_memory_entries
 from app.rag import ask, ingest_path
 from app.sanity import run_sanity
 
@@ -68,6 +69,45 @@ def chat_cmd(
                 typer.echo(f"- source={c.source} locator={c.locator} snippet={c.snippet}")
         else:
             typer.echo("Citations: none")
+
+
+@app.command("memory-decide")
+def memory_decide_cmd(
+    target: str = typer.Argument(..., help="Memory target: USER or COMPANY"),
+    summary: str = typer.Argument(..., help="Candidate memory summary"),
+) -> None:
+    """Preview memory write decision without writing to disk."""
+    decision = decide_memory_write(summary=summary, target=target)
+    typer.echo(
+        json.dumps(
+            {
+                "should_write": decision.should_write,
+                "target": decision.target,
+                "summary": decision.summary,
+                "confidence": decision.confidence,
+                "reason": decision.reason,
+            },
+            indent=2,
+        )
+    )
+
+
+@app.command("memory-list")
+def memory_list_cmd(
+    target: str = typer.Option("USER", help="USER or COMPANY"),
+) -> None:
+    """List current persisted memory entries."""
+    normalized = target.strip().upper()
+    if normalized not in {"USER", "COMPANY"}:
+        raise typer.BadParameter("target must be USER or COMPANY")
+    path = Path("USER_MEMORY.md") if normalized == "USER" else Path("COMPANY_MEMORY.md")
+    entries = read_memory_entries(path)
+    if not entries:
+        typer.echo(f"No entries found in {path}.")
+        return
+    typer.echo(f"Entries in {path}:")
+    for item in entries:
+        typer.echo(item)
 
 
 @app.command("sanity")

@@ -102,3 +102,14 @@ def write_company_memory(summary: str, path: Path) -> bool:
     stamp = date.today().isoformat()
     line = f"- [{stamp}] {decision.summary}"
     return _append_unique_line(path, line)
+
+
+def read_memory_entries(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    entries: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("- "):
+            entries.append(stripped)
+    return entries
