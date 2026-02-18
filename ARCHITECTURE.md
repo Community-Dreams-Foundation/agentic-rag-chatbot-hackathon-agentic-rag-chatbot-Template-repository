@@ -24,18 +24,28 @@ Deliver a minimal, reproducible CLI chatbot that demonstrates:
 - Embeddings: `MockEmbedding(embed_dim=384)` for deterministic local runs without external keys
 
 ### 3) Retrieval + Grounded Answering
-- Retrieval method: top-k vector retrieval (`similarity_top_k`, default 3)
+- Retrieval method:
+  - fetch expanded candidate set from vector retrieval (`top_k * 4`)
+  - hybrid rerank using weighted vector score + lexical overlap
+  - configurable weight: `VECTOR_WEIGHT` (default `0.65`)
 - Answer construction:
   - retrieve relevant chunks
+  - apply prompt-injection filtering on retrieved text
   - synthesize response from retrieved text only
   - attach citations from retrieved nodes
 - Citation shape:
   - `source`: filename
-  - `locator`: chunk id
+  - `locator`: chunk id + optional page/section metadata
   - `snippet`: excerpt (trimmed)
 - Failure behavior:
-  - if retrieval is empty, return `I could not find this in the uploaded documents.`
-  - no fabricated citations are returned in this case
+  - `no_retrieval`: retrieval empty
+  - `low_confidence`: best score below `RETRIEVAL_MIN_SCORE`
+  - `injection_blocked`: all candidate chunks filtered as malicious
+  - all refusal paths return `I could not find this in the uploaded documents.` and no citations
+- LLM provider behavior:
+  - optional synthesis via OpenAI or Ollama
+  - provider selected with `LLM_PROVIDER` (`openai`, `ollama`, `auto`)
+  - safe fallback to deterministic retrieval answer when LLM unavailable
 
 ### 4) Memory System (Selective)
 - High-signal memory definition:
@@ -44,7 +54,10 @@ Deliver a minimal, reproducible CLI chatbot that demonstrates:
   - raw transcript dumps
   - secrets/sensitive content
 - Write decision:
-  - append concise bullet with date stamp
+  - use decision schema: `{should_write, target, summary, confidence, reason}`
+  - confidence-threshold gate via `MEMORY_MIN_CONFIDENCE`
+  - reject sensitive content (keywords + basic email/phone/SSN patterns)
+  - append concise bullet with date stamp only if `should_write` is true
   - dedupe based on existing content match
 - Output targets:
   - `USER_MEMORY.md`
@@ -63,11 +76,11 @@ Deliver a minimal, reproducible CLI chatbot that demonstrates:
 - Why this design:
   - prioritizes fast setup, deterministic local execution, and evaluator compatibility
 - Current limitations:
-  - answer synthesis is retrieval-based, not yet LLM-generated
-  - no hybrid retrieval/reranker
-  - no production-grade PDF metadata extraction
+  - hybrid lexical component is simple overlap scoring (not full BM25)
+  - prompt-injection detection is pattern-based and conservative
+  - PDF parsing is supported through loader path but page metadata depends on parser behavior
 - Next improvements:
-  - add LLM grounded generation with strict citation policy
-  - add PDF page-aware parsing and richer metadata
-  - add hybrid retrieval (vector + lexical) and reranking
-  - add tests for retrieval-failure and citation integrity
+  - add BM25 + learned reranker for stronger retrieval quality
+  - add stronger prompt-injection classifier/heuristics
+  - expand evaluation harness with expected-citation regression checks
+  - add optional web UI over existing CLI/backend modules

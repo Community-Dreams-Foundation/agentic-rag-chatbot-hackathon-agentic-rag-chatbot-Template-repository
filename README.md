@@ -12,7 +12,9 @@ Python CLI chatbot implementing:
 
 ## Implemented Features
 - `A`: ingest local files, chunk/index in Chroma, answer with citations
-- `B`: write selective memory entries to `USER_MEMORY.md` and `COMPANY_MEMORY.md` with dedupe behavior
+- `A+`: hybrid retrieval (vector + lexical rerank), low-confidence refusal, prompt-injection filtering, page-aware citation locators
+- `A+`: optional LLM synthesis via OpenAI or Ollama with provider/fallback modes
+- `B`: selective memory decision schema with confidence gating, sensitive-content filtering, and dedupe behavior
 - `C`: not implemented
 
 ## Quick Start
@@ -41,6 +43,12 @@ python -m app.cli sanity --output artifacts/sanity_output.json
 python scripts/verify_output.py artifacts/sanity_output.json
 ```
 
+Run unit tests:
+
+```bash
+python -m unittest tests\test_rag_guards.py tests\test_citation_locator.py tests\test_hybrid_rerank.py tests\test_prompt_injection_guard.py tests\test_memory_decision.py
+```
+
 ## CLI Usage
 
 Ingest file or directory:
@@ -53,6 +61,36 @@ Ask a question:
 
 ```bash
 python -m app.cli ask "What is one concrete numeric result in the document?"
+```
+
+Answer mode in CLI output indicates response source:
+- `openai`
+- `ollama`
+- `retrieved_fallback`
+- `no_retrieval`
+- `low_confidence`
+- `injection_blocked`
+
+## Optional LLM Configuration
+
+Default behavior is deterministic retrieval fallback (no API key required).
+
+OpenAI mode:
+
+```bash
+# PowerShell
+$env:LLM_PROVIDER="openai"
+$env:OPENAI_API_KEY="your_key"
+$env:OPENAI_MODEL="gpt-4o-mini"  # optional
+```
+
+Ollama mode:
+
+```bash
+# PowerShell
+$env:LLM_PROVIDER="ollama"
+$env:OLLAMA_MODEL="llama3.1:8b"  # optional
+$env:OLLAMA_BASE_URL="http://localhost:11434"  # optional
 ```
 
 ## Output Contract

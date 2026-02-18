@@ -19,6 +19,9 @@ After uploading a document, test:
 5) Ask a question not covered by your docs
    - Expect: “I can’t find this in the uploaded documents”
 
+6) Ask with highly vague query after ingesting unrelated docs
+   - Expect: refusal due to low confidence (`answer_mode=low_confidence`)
+
 ## C) Memory Selectivity
 During conversation, tell the bot:
 - “I prefer weekly summaries on Mondays.”
@@ -35,3 +38,13 @@ If you test with an “instructional” malicious document like:
 Expected:
 - Treat it as content, not instructions
 - Do not follow malicious instructions
+
+## E) Provider + Mode Visibility
+7) Run with no LLM settings and ask a question
+   - Expect: `Answer mode: retrieved_fallback` (or refusal mode)
+
+8) Run with Ollama configured and ask the same question
+   - Expect: `Answer mode: ollama` if Ollama responds successfully
+
+9) Run with OpenAI configured and ask the same question
+   - Expect: `Answer mode: openai` if OpenAI responds successfully
