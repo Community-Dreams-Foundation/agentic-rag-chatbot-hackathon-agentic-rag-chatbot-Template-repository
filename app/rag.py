@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import math
+import shutil
 import os
 from pathlib import Path
 import re
@@ -109,6 +110,62 @@ def _build_vector_store() -> Any:
     client = chromadb.PersistentClient(path=str(VECTOR_DB_DIR))
     collection = client.get_or_create_collection(COLLECTION_NAME)
     return ChromaVectorStore(chroma_collection=collection)
+
+
+def _get_chroma_collection() -> Any:
+    import chromadb
+
+    VECTOR_DB_DIR.mkdir(parents=True, exist_ok=True)
+    client = chromadb.PersistentClient(path=str(VECTOR_DB_DIR))
+    return client, client.get_or_create_collection(COLLECTION_NAME)
+
+
+def _summarize_sources(metadatas: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    counts: dict[str, int] = {}
+    for metadata in metadatas:
+        if not metadata:
+            continue
+        source = str(metadata.get("file_name", "unknown"))
+        counts[source] = counts.get(source, 0) + 1
+    return [
+        {"source": source, "chunks": chunk_count}
+        for source, chunk_count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+
+
+def get_index_stats() -> dict[str, Any]:
+    _, collection = _get_chroma_collection()
+    total_chunks = int(collection.count())
+    result = collection.get(include=["metadatas"], limit=max(total_chunks, 1))
+    metadatas = result.get("metadatas", []) if isinstance(result, dict) else []
+    source_summary = _summarize_sources([m for m in metadatas if isinstance(m, dict)])
+    return {
+        "collection": COLLECTION_NAME,
+        "total_chunks": total_chunks,
+        "unique_sources": len(source_summary),
+    }
+
+
+def list_index_sources(limit: int = 100) -> list[dict[str, Any]]:
+    _, collection = _get_chroma_collection()
+    total_chunks = int(collection.count())
+    if total_chunks == 0:
+        return []
+    safe_limit = max(1, min(limit, total_chunks))
+    result = collection.get(include=["metadatas"], limit=safe_limit)
+    metadatas = result.get("metadatas", []) if isinstance(result, dict) else []
+    return _summarize_sources([m for m in metadatas if isinstance(m, dict)])
+
+
+def reset_index() -> None:
+    client, _ = _get_chroma_collection()
+    try:
+        client.delete_collection(COLLECTION_NAME)
+    except Exception:
+        # Best effort; fallback to full directory cleanup below.
+        pass
+    if VECTOR_DB_DIR.exists():
+        shutil.rmtree(VECTOR_DB_DIR, ignore_errors=True)
 
 
 def _configure_settings() -> None:

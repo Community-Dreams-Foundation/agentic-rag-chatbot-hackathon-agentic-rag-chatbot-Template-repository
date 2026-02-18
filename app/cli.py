@@ -2,14 +2,22 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import typer
 
 from app.memory import decide_memory_write, read_memory_entries
-from app.rag import ask, ingest_path
+from app.rag import ask, get_index_stats, ingest_path, list_index_sources, reset_index
 from app.sanity import run_sanity
 
 app = typer.Typer(help="Agentic RAG chatbot CLI")
+
+
+def _append_chat_history(event: dict) -> None:
+    output = Path("artifacts/chat_history.jsonl")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("a", encoding="utf-8") as f:
+        f.write(f"{json.dumps(event)}\n")
 
 
 @app.command()
@@ -41,12 +49,42 @@ def ask_cmd(
         typer.echo(f"- source={c.source} locator={c.locator} snippet={c.snippet}")
 
 
+@app.command("index-stats")
+def index_stats_cmd() -> None:
+    """Show vector index statistics."""
+    stats = get_index_stats()
+    typer.echo(json.dumps(stats, indent=2))
+
+
+@app.command("docs-list")
+def docs_list_cmd(limit: int = typer.Option(100, help="Maximum source metadata rows to inspect")) -> None:
+    """List indexed document sources and chunk counts."""
+    rows = list_index_sources(limit=limit)
+    if not rows:
+        typer.echo("No indexed sources found.")
+        return
+    typer.echo("Indexed sources:")
+    for row in rows:
+        typer.echo(f"- source={row['source']} chunks={row['chunks']}")
+
+
+@app.command("index-reset")
+def index_reset_cmd(yes: bool = typer.Option(False, "--yes", help="Confirm index reset")) -> None:
+    """Delete all indexed content from local vector store."""
+    if not yes:
+        raise typer.BadParameter("Pass --yes to confirm index reset.")
+    reset_index()
+    typer.echo("Index reset complete.")
+
+
 @app.command("chat")
 def chat_cmd(
     top_k: int = typer.Option(3, help="Number of chunks to retrieve per turn"),
 ) -> None:
     """Interactive chat loop over indexed content."""
+    session_id = uuid4().hex[:8]
     typer.echo("Interactive mode started. Type 'exit' to stop.")
+    typer.echo(f"Session: {session_id}")
     while True:
         try:
             question = typer.prompt("You")
@@ -63,6 +101,15 @@ def chat_cmd(
         result = ask(question=question, top_k=top_k)
         typer.echo(f"Answer mode: {result.answer_mode}")
         typer.echo(result.answer)
+        _append_chat_history(
+            {
+                "session_id": session_id,
+                "question": question,
+                "answer_mode": result.answer_mode,
+                "answer": result.answer,
+                "citations": [c.__dict__ for c in result.citations],
+            }
+        )
         if result.citations:
             typer.echo("Citations:")
             for c in result.citations:

@@ -63,6 +63,27 @@ Ask a question:
 python -m app.cli ask "What is one concrete numeric result in the document?"
 ```
 
+Interactive chat mode:
+
+```bash
+python -m app.cli chat --top-k 3
+```
+
+Index management:
+
+```bash
+python -m app.cli index-stats
+python -m app.cli docs-list --limit 200
+python -m app.cli index-reset --yes
+```
+
+Memory review tools:
+
+```bash
+python -m app.cli memory-decide USER "User prefers weekly summaries on Mondays."
+python -m app.cli memory-list --target USER
+```
+
 Answer mode in CLI output indicates response source:
 - `openai`
 - `ollama`
@@ -70,6 +91,8 @@ Answer mode in CLI output indicates response source:
 - `no_retrieval`
 - `low_confidence`
 - `injection_blocked`
+
+Chat history is stored at `artifacts/chat_history.jsonl`.
 
 ## Optional LLM Configuration
 
