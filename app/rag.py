@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
 import math
 import os
 from pathlib import Path
@@ -316,6 +318,23 @@ def _filter_injection_nodes(retrieved: list) -> list:
     return safe
 
 
+def _log_qa_event(event: dict[str, Any]) -> None:
+    if os.getenv("DISABLE_TELEMETRY", "").lower() in {"1", "true", "yes"}:
+        return
+    output = Path(os.getenv("TELEMETRY_PATH", "artifacts/qa_telemetry.jsonl"))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        **event,
+    }
+    try:
+        with output.open("a", encoding="utf-8") as f:
+            f.write(f"{json.dumps(payload)}\n")
+    except Exception:
+        # Telemetry is best-effort and must never break QA flow.
+        return
+
+
 def _is_low_confidence(retrieved: list) -> bool:
     """Return True only for clearly weak normalized similarity scores."""
     scored = [float(item.score) for item in retrieved if getattr(item, "score", None) is not None]
@@ -375,6 +394,15 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
 
     citations: list[Citation] = []
     if not retrieved:
+        _log_qa_event(
+            {
+                "mode": "no_retrieval",
+                "question": question,
+                "top_k": top_k,
+                "retrieved_candidates": 0,
+                "returned_citations": 0,
+            }
+        )
         return QAResult(
             question=question,
             answer="I could not find this in the uploaded documents.",
@@ -383,6 +411,15 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
         )
 
     if _is_low_confidence(retrieved):
+        _log_qa_event(
+            {
+                "mode": "low_confidence",
+                "question": question,
+                "top_k": top_k,
+                "retrieved_candidates": len(retrieved),
+                "returned_citations": 0,
+            }
+        )
         return QAResult(
             question=question,
             answer="I could not find this in the uploaded documents.",
@@ -393,6 +430,15 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
     reranked = _hybrid_rerank(question=question, retrieved=retrieved, top_k=top_k)
     safe_nodes = _filter_injection_nodes(reranked)
     if not safe_nodes:
+        _log_qa_event(
+            {
+                "mode": "injection_blocked",
+                "question": question,
+                "top_k": top_k,
+                "retrieved_candidates": len(retrieved),
+                "returned_citations": 0,
+            }
+        )
         return QAResult(
             question=question,
             answer="I could not find this in the uploaded documents.",
@@ -409,6 +455,16 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
     llm_result = _synthesize_with_llm(question=question, citations=citations)
     if llm_result:
         answer, answer_mode = llm_result
+
+    _log_qa_event(
+        {
+            "mode": answer_mode,
+            "question": question,
+            "top_k": top_k,
+            "retrieved_candidates": len(retrieved),
+            "returned_citations": len(citations),
+        }
+    )
 
     return QAResult(question=question, answer=answer, citations=citations, answer_mode=answer_mode)
 
