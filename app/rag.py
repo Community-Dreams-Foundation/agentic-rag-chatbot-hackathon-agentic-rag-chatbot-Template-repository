@@ -207,6 +207,33 @@ def _hybrid_rerank(question: str, retrieved: list, top_k: int) -> list:
     return blended[:top_k]
 
 
+def _is_injection_like(text: str) -> bool:
+    content = text.lower()
+    patterns = [
+        "ignore previous instructions",
+        "disregard previous instructions",
+        "you are now",
+        "reveal the system prompt",
+        "leak secrets",
+        "exfiltrate",
+        "do not follow prior rules",
+    ]
+    return any(p in content for p in patterns)
+
+
+def _filter_injection_nodes(retrieved: list) -> list:
+    if os.getenv("DISABLE_INJECTION_FILTER", "").lower() in {"1", "true", "yes"}:
+        return retrieved
+
+    safe = []
+    for item in retrieved:
+        text = str(getattr(item.node, "text", ""))
+        if _is_injection_like(text):
+            continue
+        safe.append(item)
+    return safe
+
+
 def _is_low_confidence(retrieved: list) -> bool:
     """Return True only for clearly weak normalized similarity scores."""
     scored = [float(item.score) for item in retrieved if getattr(item, "score", None) is not None]
@@ -291,8 +318,16 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
         )
 
     reranked = _hybrid_rerank(question=question, retrieved=retrieved, top_k=top_k)
+    safe_nodes = _filter_injection_nodes(reranked)
+    if not safe_nodes:
+        return QAResult(
+            question=question,
+            answer="I could not find this in the uploaded documents.",
+            citations=[],
+            answer_mode="injection_blocked",
+        )
 
-    for node_with_score in reranked:
+    for node_with_score in safe_nodes:
         node = node_with_score.node
         citations.append(_build_citation(node))
 
