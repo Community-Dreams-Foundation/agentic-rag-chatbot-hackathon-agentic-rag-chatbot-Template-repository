@@ -84,6 +84,12 @@ python -m app.cli memory-decide USER "User prefers weekly summaries on Mondays."
 python -m app.cli memory-list --target USER
 ```
 
+Frontend (Streamlit):
+
+```bash
+streamlit run ui/streamlit_app.py
+```
+
 Answer mode in CLI output indicates response source:
 - `openai`
 - `ollama`
@@ -93,6 +99,7 @@ Answer mode in CLI output indicates response source:
 - `injection_blocked`
 
 Chat history is stored at `artifacts/chat_history.jsonl`.
+UI uploads are stored at `artifacts/uploads/`.
 
 ## Optional LLM Configuration
 
