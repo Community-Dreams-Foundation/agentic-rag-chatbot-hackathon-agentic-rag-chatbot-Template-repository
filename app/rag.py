@@ -51,6 +51,54 @@ def _build_citation(node: Any) -> Citation:
     return Citation(source=source, locator=locator, snippet=snippet)
 
 
+def _load_pdf_documents(path: Path) -> list[Any]:
+    from llama_index.core.schema import Document
+    from pypdf import PdfReader
+
+    docs: list[Any] = []
+    reader = PdfReader(str(path))
+    for i, page in enumerate(reader.pages, start=1):
+        text = (page.extract_text() or "").strip()
+        if not text:
+            continue
+        docs.append(
+            Document(
+                text=text,
+                metadata={
+                    "file_name": path.name,
+                    "page_label": i,
+                },
+            )
+        )
+    return docs
+
+
+def _load_non_pdf_documents(paths: list[Path]) -> list[Any]:
+    from llama_index.core import SimpleDirectoryReader
+
+    if not paths:
+        return []
+    reader = SimpleDirectoryReader(input_files=[str(p) for p in paths])
+    return reader.load_data()
+
+
+def _load_documents(path: Path) -> list[Any]:
+    if path.is_file():
+        if path.suffix.lower() == ".pdf":
+            return _load_pdf_documents(path)
+        return _load_non_pdf_documents([path])
+
+    files = [p for p in path.rglob("*") if p.is_file()]
+    pdf_files = [p for p in files if p.suffix.lower() == ".pdf"]
+    other_files = [p for p in files if p.suffix.lower() != ".pdf"]
+
+    documents: list[Any] = []
+    for pdf_path in pdf_files:
+        documents.extend(_load_pdf_documents(pdf_path))
+    documents.extend(_load_non_pdf_documents(other_files))
+    return documents
+
+
 def _build_vector_store() -> Any:
     import chromadb
     from llama_index.vector_stores.chroma import ChromaVectorStore
@@ -287,22 +335,13 @@ def _is_low_confidence(retrieved: list) -> bool:
 
 
 def ingest_path(path: Path) -> int:
-    from llama_index.core import SimpleDirectoryReader, StorageContext, VectorStoreIndex
+    from llama_index.core import StorageContext, VectorStoreIndex
     from llama_index.core.node_parser import SentenceSplitter
 
     _configure_settings()
     vector_store = _build_vector_store()
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
-
-    input_files: list[str] | None = None
-    input_dir: str | None = None
-    if path.is_file():
-        input_files = [str(path)]
-    else:
-        input_dir = str(path)
-
-    reader = SimpleDirectoryReader(input_dir=input_dir, input_files=input_files)
-    documents = reader.load_data()
+    documents = _load_documents(path)
     if not documents:
         return 0
 
