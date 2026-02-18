@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import os
 from pathlib import Path
 import re
@@ -157,29 +158,55 @@ def _synthesize_with_llm(question: str, citations: list[Citation]) -> tuple[str,
     return None
 
 
-def _normalize_scores(values: list[float]) -> list[float]:
-    if not values:
-        return []
-    low = min(values)
-    high = max(values)
-    if high == low:
-        return [1.0 for _ in values]
-    return [(v - low) / (high - low) for v in values]
-
-
 def _tokenize(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-def _lexical_overlap_score(question: str, text: str) -> float:
-    q_tokens = _tokenize(question)
-    if not q_tokens:
-        return 0.0
-    d_tokens = _tokenize(text)
-    if not d_tokens:
-        return 0.0
-    overlap = q_tokens.intersection(d_tokens)
-    return len(overlap) / len(q_tokens)
+def _tokenize_list(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def _bm25_scores(query: str, documents: list[str], k1: float = 1.5, b: float = 0.75) -> list[float]:
+    query_tokens = _tokenize_list(query)
+    if not query_tokens or not documents:
+        return [0.0 for _ in documents]
+
+    tokenized_docs = [_tokenize_list(d) for d in documents]
+    doc_lens = [len(toks) for toks in tokenized_docs]
+    avgdl = sum(doc_lens) / len(doc_lens) if doc_lens else 0.0
+    if avgdl == 0:
+        return [0.0 for _ in documents]
+
+    # Document frequency per token.
+    df: dict[str, int] = {}
+    for toks in tokenized_docs:
+        for tok in set(toks):
+            df[tok] = df.get(tok, 0) + 1
+
+    n_docs = len(tokenized_docs)
+    scores: list[float] = []
+    for toks in tokenized_docs:
+        tf: dict[str, int] = {}
+        for tok in toks:
+            tf[tok] = tf.get(tok, 0) + 1
+
+        score = 0.0
+        dl = len(toks)
+        for tok in query_tokens:
+            if tok not in tf:
+                continue
+            n_q = df.get(tok, 0)
+            idf = math.log(1 + (n_docs - n_q + 0.5) / (n_q + 0.5))
+            freq = tf[tok]
+            denom = freq + k1 * (1 - b + b * (dl / avgdl))
+            score += idf * ((freq * (k1 + 1)) / denom)
+        scores.append(score)
+    return scores
+
+
+def _rank_positions(values: list[float], reverse: bool = True) -> dict[int, int]:
+    order = sorted(range(len(values)), key=lambda i: values[i], reverse=reverse)
+    return {idx: rank + 1 for rank, idx in enumerate(order)}
 
 
 def _hybrid_rerank(question: str, retrieved: list, top_k: int) -> list:
@@ -187,20 +214,27 @@ def _hybrid_rerank(question: str, retrieved: list, top_k: int) -> list:
         return []
 
     vector_scores = [float(item.score or 0.0) for item in retrieved]
-    lexical_scores = [_lexical_overlap_score(question, str(getattr(item.node, "text", ""))) for item in retrieved]
-    vector_norm = _normalize_scores(vector_scores)
-    lexical_norm = _normalize_scores(lexical_scores)
+    texts = [str(getattr(item.node, "text", "")) for item in retrieved]
+    bm25_scores = _bm25_scores(question, texts)
+    vector_ranks = _rank_positions(vector_scores, reverse=True)
+    bm25_ranks = _rank_positions(bm25_scores, reverse=True)
 
     try:
-        vector_weight = float(os.getenv("VECTOR_WEIGHT", "0.65"))
+        rrf_k = int(os.getenv("RRF_K", "60"))
     except ValueError:
-        vector_weight = 0.65
+        rrf_k = 60
+    try:
+        vector_weight = float(os.getenv("VECTOR_WEIGHT", "0.5"))
+    except ValueError:
+        vector_weight = 0.5
     vector_weight = max(0.0, min(1.0, vector_weight))
-    lexical_weight = 1.0 - vector_weight
+    bm25_weight = 1.0 - vector_weight
 
     blended = []
-    for item, v_score, l_score in zip(retrieved, vector_norm, lexical_norm):
-        score = (vector_weight * v_score) + (lexical_weight * l_score)
+    for i, item in enumerate(retrieved):
+        v = vector_weight * (1.0 / (rrf_k + vector_ranks[i]))
+        bscore = bm25_weight * (1.0 / (rrf_k + bm25_ranks[i]))
+        score = v + bscore
         blended.append(SimpleNamespace(node=item.node, score=score))
 
     blended.sort(key=lambda x: float(x.score or 0.0), reverse=True)

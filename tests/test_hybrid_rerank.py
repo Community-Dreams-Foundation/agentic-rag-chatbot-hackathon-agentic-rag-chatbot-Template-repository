@@ -6,7 +6,7 @@ from app.rag import _hybrid_rerank
 
 
 class HybridRerankTests(unittest.TestCase):
-    def test_lexical_signal_can_promote_result(self):
+    def test_bm25_signal_can_promote_result(self):
         query = "weather volatility anomaly"
         weak_lexical = SimpleNamespace(
             score=0.9,
@@ -17,7 +17,7 @@ class HybridRerankTests(unittest.TestCase):
             node=SimpleNamespace(text="weather volatility anomaly trend analysis"),
         )
 
-        with patch.dict("os.environ", {"VECTOR_WEIGHT": "0.2"}, clear=False):
+        with patch.dict("os.environ", {"VECTOR_WEIGHT": "0.2", "RRF_K": "40"}, clear=False):
             ranked = _hybrid_rerank(query, [weak_lexical, strong_lexical], top_k=1)
         self.assertEqual(ranked[0].node.text, strong_lexical.node.text)
 
