@@ -80,9 +80,20 @@ python -m app.cli chat --top-k 3
 Chat test prompts (recommended demo flow):
 1. `What is the population of Riverton?`
 2. `Between which months does Riverton receive most rainfall?`
-3. `Summarize River City's energy plan targets, progress, and constraints.`
-4. `What budget was approved and what progress was reported in 2024?`
-5. `What is the mayor's personal phone number?` (should refuse)
+3. `What are the popular attractions in Riverton?`
+4. `Which day are most museums closed?`
+5. `Summarize River City's energy plan targets, progress, and constraints.`
+6. `What budget was approved and what progress was reported in 2024?`
+7. `List two program targets and two observed constraints with citations.`
+8. `What infrastructure upgrades were completed and what delays were observed?`
+9. `What is the mayor's personal phone number?` (should refuse)
+
+Detailed PDF prompts (`sample_docs/Fastfood article.pdf`):
+1. `What is the paper's main thesis about fast food and obesity among people of low socioeconomic status?`
+2. `Summarize the two sides of the accountability debate discussed in the paper.`
+3. `What economic and environmental factors are described as drivers of frequent fast-food consumption?`
+4. `Why is McDonald's used as the focal example in this research, and what claim is made about its product value?`
+5. `Give a structured summary with: thesis, evidence/examples, counterargument, and proposed direction for intervention, with citations.`
 
 Index management:
 
