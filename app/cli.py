@@ -45,8 +45,8 @@ def ask_cmd(
         return
 
     typer.echo("Citations:")
-    for c in result.citations:
-        typer.echo(f"- source={c.source} locator={c.locator} snippet={c.snippet}")
+    for idx, c in enumerate(result.citations, start=1):
+        typer.echo(f"- [C{idx}] source={c.source} locator={c.locator} snippet={c.snippet}")
 
 
 @app.command("index-stats")
@@ -112,8 +112,8 @@ def chat_cmd(
         )
         if result.citations:
             typer.echo("Citations:")
-            for c in result.citations:
-                typer.echo(f"- source={c.source} locator={c.locator} snippet={c.snippet}")
+            for idx, c in enumerate(result.citations, start=1):
+                typer.echo(f"- [C{idx}] source={c.source} locator={c.locator} snippet={c.snippet}")
         else:
             typer.echo("Citations: none")
 

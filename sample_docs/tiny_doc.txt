@@ -1,4 +1,15 @@
-Project Helios reduces indexing latency by 38 percent after batching.
-The system currently supports TXT and PDF ingestion.
-A known limitation is weak performance on scanned PDFs.
+City Travel Snapshot
 
+Riverton is a midsize riverside city known for weekend street markets, public parks, and a growing food scene.
+The city has 1.2 million residents and receives most rainfall between June and September.
+Public transport includes a metro network, electric buses, and bike-sharing stations across downtown.
+
+Popular attractions:
+- Riverwalk Promenade: 6-kilometer pedestrian stretch with cafes and art stalls.
+- Old Town Museum: focuses on local history from 1820 to 1950.
+- Hillview Park: best known for sunrise viewpoints and weekend yoga classes.
+
+Practical tips for visitors:
+- Metro is fastest during weekday rush hours.
+- Most museums are closed on Mondays.
+- The local night market is busiest on Friday and Saturday evenings.

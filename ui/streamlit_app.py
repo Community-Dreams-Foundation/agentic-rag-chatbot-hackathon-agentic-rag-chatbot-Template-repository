@@ -160,9 +160,9 @@ def _render_ask_panel() -> None:
             st.markdown("**Citations**")
             if not result.citations:
                 st.write("None")
-            for c in result.citations:
+            for idx, c in enumerate(result.citations, start=1):
                 st.code(
-                    f"source={c.source}\nlocator={c.locator}\nsnippet={c.snippet}",
+                    f"[C{idx}]\nsource={c.source}\nlocator={c.locator}\nsnippet={c.snippet}",
                     language="text",
                 )
         except Exception as exc:
@@ -202,9 +202,9 @@ def _render_chat_panel() -> None:
         st.markdown(f"<div class='card'>{turn['answer']}</div>", unsafe_allow_html=True)
         if turn["citations"]:
             with st.expander("Citations"):
-                for c in turn["citations"]:
+                for idx, c in enumerate(turn["citations"], start=1):
                     st.code(
-                        f"source={c['source']}\nlocator={c['locator']}\nsnippet={c['snippet']}",
+                        f"[C{idx}]\nsource={c['source']}\nlocator={c['locator']}\nsnippet={c['snippet']}",
                         language="text",
                     )
 

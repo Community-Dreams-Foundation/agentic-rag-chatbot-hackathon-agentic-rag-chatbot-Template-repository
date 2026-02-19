@@ -46,7 +46,15 @@ python scripts/verify_output.py artifacts/sanity_output.json
 Run unit tests:
 
 ```bash
-python -m unittest tests\test_rag_guards.py tests\test_citation_locator.py tests\test_hybrid_rerank.py tests\test_prompt_injection_guard.py tests\test_memory_decision.py
+python -m unittest discover -s tests -p "test_*.py"
+```
+
+Run final pre-submission checks:
+
+```bash
+make sanity
+python scripts/verify_output.py artifacts/sanity_output.json
+python -m unittest discover -s tests -p "test_*.py"
 ```
 
 ## CLI Usage
@@ -97,6 +105,8 @@ Answer mode in CLI output indicates response source:
 - `no_retrieval`
 - `low_confidence`
 - `injection_blocked`
+- `ungrounded_rejected`
+- `citation_misaligned`
 
 Chat history is stored at `artifacts/chat_history.jsonl`.
 UI uploads are stored at `artifacts/uploads/`.
