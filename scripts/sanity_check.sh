@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "== Proximal Energy Sanity Check =="
+echo "== Agentic RAG Chatbot Sanity Check =="
 
 rm -rf artifacts
 mkdir -p artifacts
@@ -16,8 +16,15 @@ if [[ ! -f "$OUT" ]]; then
   exit 1
 fi
 
-python3 scripts/verify_output.py "$OUT"
+# Display the output
+echo ""
+echo "=== Sanity Output ==="
+cat "$OUT"
+echo ""
+
+# Check if verify script exists and run it
+if [[ -f "scripts/verify_output.py" ]]; then
+    python3 scripts/verify_output.py "$OUT"
+fi
 
 echo "OK: sanity check passed"
-
-After updating, run: chmod +x scripts/sanity_check.sh

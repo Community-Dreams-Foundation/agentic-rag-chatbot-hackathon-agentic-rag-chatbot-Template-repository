@@ -239,16 +239,47 @@ These are optional enhancements. They are not required, but can earn bonus point
 
 ---
 
-## Quick Start (YOU MUST FILL THIS IN)
+## Quick Start
 
-Provide exact commands a judge can run.
+### Prerequisites
+- Python 3.8 or higher
+- [Ollama](https://ollama.ai) installed and running locally
 
-Example (replace with your real commands):
+### Run the Application
 
-```text
-# install dependencies
-# run the app
-# open UI or run CLI
+Simply run the setup and launch script:
+
+```bash
+chmod +x run.sh
+./run.sh
+```
+
+The script will:
+1. ✅ Check Python and Ollama installation
+2. ✅ Install required Ollama models (`llama3:8b` and `nomic-embed-text`)
+3. ✅ Install all Python dependencies from `requirements.txt`
+4. ✅ Set up environment configuration (`.env` file)
+5. ✅ Launch the Streamlit web application
+
+The app will automatically open in your browser at `http://localhost:8501`.
+
+### Alternative: Manual Setup
+
+If you prefer to set up manually:
+
+```bash
+# Install dependencies
+pip install -r requirements.txt
+
+# Ensure Ollama is running and models are installed
+ollama pull llama3:8b
+ollama pull nomic-embed-text
+
+# Copy environment template
+cp env.example .env
+
+# Launch Streamlit app
+streamlit run app.py
 ```
 
 ---
