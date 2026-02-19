@@ -161,7 +161,7 @@ Add your video link here:
 
 ## Video Walkthrough
 
-PASTE YOUR LINK HERE
+[VIDEO LINK HERE](https://drive.google.com/drive/folders/1oDmDPOKWveE9QgClzCgrIzTy4MlWdGli?usp=drive_link)
 
 ## 4) Important
 Submissions missing the Participant Info block may be deprioritized during review.
