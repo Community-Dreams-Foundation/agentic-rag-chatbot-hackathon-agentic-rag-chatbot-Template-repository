@@ -46,9 +46,9 @@ You may implement one feature or multiple. Partial implementations are acceptabl
 ---
 
 ## Participant Info (Required)
-- Full Name:
-- Email:
-- GitHub Username:
+- Full Name: Sreemeghana Kambam Sreenivasulu Babu
+- Email: meghanaksrinivas@gmail.com
+- GitHub Username: MegKSrinivas
 
 ---
 
@@ -239,8 +239,11 @@ These are optional enhancements. They are not required, but can earn bonus point
 
 ---
 
-## Quick Start
+## Quick Start (YOU MUST FILL THIS IN)
 
+Exact commands a judge can run.
+
+```text
 ### Prerequisites
 - Python 3.8 or higher
 - [Ollama](https://ollama.ai) installed and running locally
@@ -248,12 +251,13 @@ These are optional enhancements. They are not required, but can earn bonus point
 ### Run the Application
 
 Simply run the setup and launch script:
+```
 
 ```bash
 chmod +x run.sh
 ./run.sh
 ```
-
+```text
 The script will:
 1. ✅ Check Python and Ollama installation
 2. ✅ Install required Ollama models (`llama3:8b` and `nomic-embed-text`)
@@ -266,7 +270,7 @@ The app will automatically open in your browser at `http://localhost:8501`.
 ### Alternative: Manual Setup
 
 If you prefer to set up manually:
-
+```
 ```bash
 # Install dependencies
 pip install -r requirements.txt
