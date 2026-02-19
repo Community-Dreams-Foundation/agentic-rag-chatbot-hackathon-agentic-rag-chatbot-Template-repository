@@ -1,6 +1,8 @@
 .PHONY: sanity
 
 sanity:
-	@echo "ERROR: You must implement 'make sanity' for your stack."
-	@echo "It must generate artifacts/sanity_output.json"
-	@exit 1
+	@if exist .venv\Scripts\python.exe ( \
+		.venv\Scripts\python.exe -m app.cli sanity --output artifacts/sanity_output.json \
+	) else ( \
+		python -m app.cli sanity --output artifacts/sanity_output.json \
+	)
