@@ -231,7 +231,7 @@ def _build_context(citations: list[Citation]) -> str:
 def _fallback_answer(citations: list[Citation]) -> str:
     answer_lines = ["Based on the retrieved context:"]
     for idx, c in enumerate(citations[:2], start=1):
-        answer_lines.append(f"{idx}. {c.snippet}")
+        answer_lines.append(f"{idx}. {c.snippet} [C{idx}]")
     return "\n".join(answer_lines)
 
 
@@ -307,6 +307,44 @@ def _synthesize_with_llm(question: str, citations: list[Citation]) -> tuple[str,
             return text, "ollama"
 
     return None
+
+
+def _extract_citation_indices(answer: str) -> set[int]:
+    indices: set[int] = set()
+    for match in re.findall(r"\[C(\d+)\]", answer):
+        try:
+            indices.add(int(match))
+        except ValueError:
+            continue
+    return indices
+
+
+def _is_citation_alignment_valid(answer: str, citations: list[Citation]) -> bool:
+    refs = _extract_citation_indices(answer)
+    if not refs:
+        return False
+    max_idx = len(citations)
+    if max_idx == 0:
+        return False
+    return all(1 <= ref <= max_idx for ref in refs)
+
+
+def _trim_and_reindex_citations(answer: str, citations: list[Citation]) -> tuple[str, list[Citation]]:
+    refs = sorted(ref for ref in _extract_citation_indices(answer) if 1 <= ref <= len(citations))
+    if not refs:
+        return answer, citations
+
+    mapping = {old_idx: new_idx for new_idx, old_idx in enumerate(refs, start=1)}
+    selected = [citations[old_idx - 1] for old_idx in refs]
+
+    def _replace(match: re.Match[str]) -> str:
+        old_idx = int(match.group(1))
+        if old_idx in mapping:
+            return f"[C{mapping[old_idx]}]"
+        return match.group(0)
+
+    new_answer = re.sub(r"\[C(\d+)\]", _replace, answer)
+    return new_answer, selected
 
 
 def _tokenize(text: str) -> set[str]:
@@ -587,6 +625,24 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
                 citations=[],
                 answer_mode="ungrounded_rejected",
             )
+        if not _is_citation_alignment_valid(answer, citations):
+            _log_qa_event(
+                {
+                    "mode": "citation_misaligned",
+                    "question": question,
+                    "top_k": top_k,
+                    "retrieved_candidates": len(retrieved),
+                    "returned_citations": 0,
+                }
+            )
+            return QAResult(
+                question=question,
+                answer="I could not find this in the uploaded documents.",
+                citations=[],
+                answer_mode="citation_misaligned",
+            )
+
+    answer, citations = _trim_and_reindex_citations(answer, citations)
 
     _log_qa_event(
         {
