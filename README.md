@@ -65,10 +65,14 @@ Ingest file or directory:
 python -m app.cli ingest sample_docs/tiny_doc.txt
 ```
 
+Ingestion behavior:
+- Folder ingestion includes only `.txt` and `.pdf` files.
+- Duplicate uploads are skipped using `(file_name, file_size_bytes)` matching.
+
 Ask a question:
 
 ```bash
-python -m app.cli ask "What is one concrete numeric result in the document?"
+python -m app.cli ask "Between which months does Riverton receive most rainfall?"
 ```
 
 Interactive chat mode:
@@ -78,22 +82,12 @@ python -m app.cli chat --top-k 3
 ```
 
 Chat test prompts (recommended demo flow):
-1. `What is the population of Riverton?`
-2. `Between which months does Riverton receive most rainfall?`
-3. `What are the popular attractions in Riverton?`
-4. `Which day are most museums closed?`
-5. `Summarize River City's energy plan targets, progress, and constraints.`
-6. `What budget was approved and what progress was reported in 2024?`
-7. `List two program targets and two observed constraints with citations.`
-8. `What infrastructure upgrades were completed and what delays were observed?`
-9. `What is the mayor's personal phone number?` (should refuse)
-
-Detailed PDF prompts (`sample_docs/Fastfood article.pdf`):
-1. `What is the paper's main thesis about fast food and obesity among people of low socioeconomic status?`
-2. `Summarize the two sides of the accountability debate discussed in the paper.`
-3. `What economic and environmental factors are described as drivers of frequent fast-food consumption?`
-4. `Why is McDonald's used as the focal example in this research, and what claim is made about its product value?`
-5. `Give a structured summary with: thesis, evidence/examples, counterargument, and proposed direction for intervention, with citations.`
+1. `Between which months does Riverton receive most rainfall?`
+2. `What 5-year budget did River City council approve for the transition program?`
+3. `How many municipal buildings had installed solar panels by the end of 2023?`
+4. `What reduction in average outage duration was reported in 2024?`
+5. `How many substations received battery storage deployment in 2024?`
+6. `What is the mayor's personal phone number?` (should refuse)
 
 Index management:
 
@@ -116,15 +110,23 @@ Frontend (Streamlit):
 streamlit run ui/streamlit_app.py
 ```
 
+Streamlit UX notes:
+- Ask/Chat answers are rendered with token streaming.
+- Streaming speed can be tuned in the UI with delay sliders.
+
 Answer mode in CLI output indicates response source:
-- `openai`
-- `ollama`
-- `retrieved_fallback`
-- `no_retrieval`
-- `low_confidence`
-- `injection_blocked`
-- `ungrounded_rejected`
-- `citation_misaligned`
+- `openai`: answer synthesized by OpenAI model from retrieved context.
+- `ollama`: answer synthesized by Ollama model from retrieved context.
+- `retrieved_fallback`: deterministic non-LLM answer built directly from retrieved snippets.
+- `no_retrieval`: no relevant chunks were retrieved, so the system refused.
+- `low_confidence`: retrieved results were below confidence threshold, so the system refused.
+- `injection_blocked`: retrieved chunks looked malicious/instructional and were filtered out, so the system refused.
+- `ungrounded_rejected`: LLM output contained ungrounded phrasing (for example, general-knowledge expansion), so it was rejected.
+- `citation_misaligned`: LLM output citation tags were missing/invalid relative to retrieved citations, so it was rejected.
+
+Citation rendering rules:
+- Only citations actually referenced in the final answer are shown.
+- Citation tags are reindexed for consistency (for example, a lone `[C2]` is remapped to `[C1]` in final display).
 
 Chat history is stored at `artifacts/chat_history.jsonl`.
 UI uploads are stored at `artifacts/uploads/`.
@@ -160,7 +162,7 @@ Schema is validated by `scripts/verify_output.py`.
 
 ## Video Walkthrough
 
-TODO: paste video link
+https://youtu.be/9GgCvU5n-u8
 
 ## Architecture
 

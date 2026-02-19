@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict
 from pathlib import Path
 
@@ -22,7 +23,15 @@ def run_sanity(output_path: Path) -> dict:
         )
 
     ingest_path(sample_path)
-    qa_result = ask("What is one concrete numeric result in the document?")
+    prev_provider = os.getenv("LLM_PROVIDER")
+    os.environ["LLM_PROVIDER"] = "none"
+    try:
+        qa_result = ask("What is the population of Riverton?")
+    finally:
+        if prev_provider is None:
+            os.environ.pop("LLM_PROVIDER", None)
+        else:
+            os.environ["LLM_PROVIDER"] = prev_provider
 
     mem_writes: list[MemoryWrite] = []
     user_summary = "User prefers weekly summaries on Mondays."
