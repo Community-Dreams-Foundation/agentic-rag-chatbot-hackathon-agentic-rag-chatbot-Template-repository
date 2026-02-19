@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 import sys
+import time
 from uuid import uuid4
 
 import streamlit as st
@@ -116,6 +117,17 @@ def _render_header() -> None:
     st.caption("Thin frontend over existing backend pipeline (RAG + memory + index ops)")
 
 
+def _answer_stream(answer: str):
+    try:
+        delay = float(st.session_state.get("stream_delay", 0.02))
+    except Exception:
+        delay = 0.02
+    for token in answer.split():
+        yield token + " "
+        if delay > 0:
+            time.sleep(delay)
+
+
 def _render_ingest_panel() -> None:
     st.subheader("Ingestion")
     col1, col2 = st.columns([2, 1])
@@ -148,6 +160,14 @@ def _render_ask_panel() -> None:
     st.subheader("Ask")
     question = st.text_area("Question", placeholder="Ask something grounded in uploaded docs")
     top_k = st.slider("Top-k", min_value=1, max_value=10, value=3)
+    st.session_state["stream_delay"] = st.slider(
+        "Streaming delay (seconds/token)",
+        min_value=0.0,
+        max_value=0.08,
+        value=0.02,
+        step=0.01,
+        key="ask_stream_delay",
+    )
 
     if st.button("Get Answer", type="primary", use_container_width=True):
         if not question.strip():
@@ -156,7 +176,7 @@ def _render_ask_panel() -> None:
         try:
             result = ask(question=question, top_k=top_k)
             st.markdown(f"<span class='mode-chip'>mode: {result.answer_mode}</span>", unsafe_allow_html=True)
-            st.markdown(f"<div class='card'>{result.answer}</div>", unsafe_allow_html=True)
+            st.write_stream(_answer_stream(result.answer))
             st.markdown("**Citations**")
             if not result.citations:
                 st.write("None")
@@ -178,12 +198,22 @@ def _render_chat_panel() -> None:
 
     st.caption(f"Session: {st.session_state.chat_session_id}")
     top_k = st.slider("Chat top-k", min_value=1, max_value=10, value=3, key="chat_top_k")
+    st.session_state["stream_delay"] = st.slider(
+        "Chat streaming delay (seconds/token)",
+        min_value=0.0,
+        max_value=0.08,
+        value=0.02,
+        step=0.01,
+        key="chat_stream_delay",
+    )
     chat_question = st.text_input("Message", placeholder="Type your message")
     send = st.button("Send", use_container_width=True)
 
     if send and chat_question.strip():
         try:
             result = ask(question=chat_question, top_k=top_k)
+            st.markdown(f"<span class='mode-chip'>mode: {result.answer_mode}</span>", unsafe_allow_html=True)
+            st.write_stream(_answer_stream(result.answer))
             st.session_state.chat_history.append(
                 {
                     "time": datetime.utcnow().isoformat(),
