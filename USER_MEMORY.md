@@ -7,3 +7,4 @@ Avoid secrets or sensitive information.
 -->
 
 - [2026-02-17] User prefers weekly summaries on Mondays.
+- [2026-02-18] User prefers weekly summaries on Mondays.
