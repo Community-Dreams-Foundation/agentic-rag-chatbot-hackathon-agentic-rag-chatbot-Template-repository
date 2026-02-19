@@ -77,6 +77,13 @@ Interactive chat mode:
 python -m app.cli chat --top-k 3
 ```
 
+Chat test prompts (recommended demo flow):
+1. `What is the population of Riverton?`
+2. `Between which months does Riverton receive most rainfall?`
+3. `Summarize River City's energy plan targets, progress, and constraints.`
+4. `What budget was approved and what progress was reported in 2024?`
+5. `What is the mayor's personal phone number?` (should refuse)
+
 Index management:
 
 ```bash
@@ -151,3 +158,4 @@ See `ARCHITECTURE.md`.
 ## Suggested Evaluation Prompts
 
 See `EVAL_QUESTIONS.md`.
+For sample-doc-specific prompts, also see `sample_docs/README.md`.

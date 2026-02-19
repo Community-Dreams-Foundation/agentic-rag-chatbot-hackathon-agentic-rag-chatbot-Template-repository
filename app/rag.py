@@ -13,6 +13,8 @@ from typing import Any, Iterable
 
 from app.config import COLLECTION_NAME, DEFAULT_TOP_K, VECTOR_DB_DIR
 
+SUPPORTED_INGEST_SUFFIXES = {".txt", ".pdf"}
+
 
 @dataclass
 class Citation:
@@ -100,11 +102,14 @@ def _load_non_pdf_documents(paths: list[Path]) -> list[Any]:
 
 def _load_documents(path: Path) -> list[Any]:
     if path.is_file():
-        if path.suffix.lower() == ".pdf":
+        suffix = path.suffix.lower()
+        if suffix not in SUPPORTED_INGEST_SUFFIXES:
+            return []
+        if suffix == ".pdf":
             return _load_pdf_documents(path)
         return _load_non_pdf_documents([path])
 
-    files = [p for p in path.rglob("*") if p.is_file()]
+    files = [p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_INGEST_SUFFIXES]
     pdf_files = [p for p in files if p.suffix.lower() == ".pdf"]
     other_files = [p for p in files if p.suffix.lower() != ".pdf"]
 

@@ -1,0 +1,12 @@
+River City Energy Plan - Part 2
+
+In 2024, the transition program reported a 14 percent reduction in average outage duration across pilot districts.
+The city completed battery storage deployment at 6 substations and added smart meters in 22,000 homes.
+
+Observed constraints:
+- Transformer procurement delays increased project lead time by 4 months.
+- Training shortages slowed field installation throughput in Q2.
+
+Next-step recommendation:
+- Prioritize supplier diversification and contractor training before expanding to new districts.
+
