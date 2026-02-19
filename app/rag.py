@@ -54,6 +54,10 @@ def _build_citation(node: Any) -> Citation:
     return Citation(source=source, locator=locator, snippet=snippet)
 
 
+def _normalize_source_name(source: str) -> str:
+    return Path(str(source)).name
+
+
 def _load_pdf_documents(path: Path) -> list[Any]:
     from llama_index.core.schema import Document
     from pypdf import PdfReader
@@ -69,6 +73,7 @@ def _load_pdf_documents(path: Path) -> list[Any]:
                 text=text,
                 metadata={
                     "file_name": path.name,
+                    "file_size_bytes": int(path.stat().st_size),
                     "page_label": i,
                 },
             )
@@ -82,7 +87,15 @@ def _load_non_pdf_documents(paths: list[Path]) -> list[Any]:
     if not paths:
         return []
     reader = SimpleDirectoryReader(input_files=[str(p) for p in paths])
-    return reader.load_data()
+    docs = reader.load_data()
+    size_by_name = {_normalize_source_name(p.name): int(p.stat().st_size) for p in paths}
+    for doc in docs:
+        doc.metadata = doc.metadata or {}
+        source = _normalize_source_name(str(doc.metadata.get("file_name", "unknown")))
+        doc.metadata["file_name"] = source
+        if source in size_by_name:
+            doc.metadata["file_size_bytes"] = size_by_name[source]
+    return docs
 
 
 def _load_documents(path: Path) -> list[Any]:
@@ -118,6 +131,37 @@ def _get_chroma_collection() -> Any:
     VECTOR_DB_DIR.mkdir(parents=True, exist_ok=True)
     client = chromadb.PersistentClient(path=str(VECTOR_DB_DIR))
     return client, client.get_or_create_collection(COLLECTION_NAME)
+
+
+def _existing_source_size_pairs() -> set[tuple[str, int]]:
+    _, collection = _get_chroma_collection()
+    total_chunks = int(collection.count())
+    if total_chunks == 0:
+        return set()
+    result = collection.get(include=["metadatas"], limit=total_chunks)
+    metadatas = result.get("metadatas", []) if isinstance(result, dict) else []
+    pairs: set[tuple[str, int]] = set()
+    for metadata in metadatas:
+        if not isinstance(metadata, dict):
+            continue
+        source = _normalize_source_name(str(metadata.get("file_name", "")))
+        size = metadata.get("file_size_bytes")
+        if source and isinstance(size, int):
+            pairs.add((source, size))
+    return pairs
+
+
+def _filter_already_indexed_documents(documents: list[Any], existing_pairs: set[tuple[str, int]]) -> list[Any]:
+    filtered: list[Any] = []
+    for doc in documents:
+        doc.metadata = doc.metadata or {}
+        source = _normalize_source_name(str(doc.metadata.get("file_name", "unknown")))
+        doc.metadata["file_name"] = source
+        size = doc.metadata.get("file_size_bytes")
+        if isinstance(size, int) and (source, size) in existing_pairs:
+            continue
+        filtered.append(doc)
+    return filtered
 
 
 def _summarize_sources(metadatas: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -375,6 +419,18 @@ def _filter_injection_nodes(retrieved: list) -> list:
     return safe
 
 
+def _has_ungrounded_phrase(answer: str) -> bool:
+    text = answer.lower()
+    blocked_phrases = (
+        "based on general knowledge",
+        "from general knowledge",
+        "generally known that",
+        "not explicitly mentioned in the context",
+        "outside the provided context",
+    )
+    return any(phrase in text for phrase in blocked_phrases)
+
+
 def _log_qa_event(event: dict[str, Any]) -> None:
     if os.getenv("DISABLE_TELEMETRY", "").lower() in {"1", "true", "yes"}:
         return
@@ -418,14 +474,17 @@ def ingest_path(path: Path) -> int:
     vector_store = _build_vector_store()
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
     documents = _load_documents(path)
+    existing_pairs = _existing_source_size_pairs()
+    documents = _filter_already_indexed_documents(documents, existing_pairs)
     if not documents:
         return 0
 
     splitter = SentenceSplitter(chunk_size=512, chunk_overlap=50)
     for i, doc in enumerate(documents, start=1):
         doc.metadata = doc.metadata or {}
-        source = str(doc.metadata.get("file_name", "unknown"))
-        doc.metadata["chunk_id_prefix"] = f"{Path(source).name}-{i}"
+        source = _normalize_source_name(str(doc.metadata.get("file_name", "unknown")))
+        doc.metadata["file_name"] = source
+        doc.metadata["chunk_id_prefix"] = f"{source}-{i}"
 
     nodes = splitter.get_nodes_from_documents(documents)
     for i, node in enumerate(nodes, start=1):
@@ -512,6 +571,22 @@ def ask(question: str, top_k: int = DEFAULT_TOP_K) -> QAResult:
     llm_result = _synthesize_with_llm(question=question, citations=citations)
     if llm_result:
         answer, answer_mode = llm_result
+        if _has_ungrounded_phrase(answer):
+            _log_qa_event(
+                {
+                    "mode": "ungrounded_rejected",
+                    "question": question,
+                    "top_k": top_k,
+                    "retrieved_candidates": len(retrieved),
+                    "returned_citations": 0,
+                }
+            )
+            return QAResult(
+                question=question,
+                answer="I could not find this in the uploaded documents.",
+                citations=[],
+                answer_mode="ungrounded_rejected",
+            )
 
     _log_qa_event(
         {

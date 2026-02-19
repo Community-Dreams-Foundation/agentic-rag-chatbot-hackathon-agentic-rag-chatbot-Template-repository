@@ -3,9 +3,15 @@ from __future__ import annotations
 from datetime import datetime
 import json
 from pathlib import Path
+import sys
 from uuid import uuid4
 
 import streamlit as st
+
+# Ensure `app/` package is importable even when streamlit is launched from ui/.
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 from app.memory import decide_memory_write, read_memory_entries, write_company_memory, write_user_memory
 from app.rag import ask, get_index_stats, ingest_path, list_index_sources, reset_index
@@ -27,28 +33,80 @@ def _render_header() -> None:
         <style>
         .stApp {
           background:
-            radial-gradient(1200px 600px at 10% 0%, rgba(244, 229, 100, 0.15), transparent 60%),
-            radial-gradient(900px 500px at 90% 10%, rgba(72, 171, 224, 0.18), transparent 55%),
-            linear-gradient(180deg, #f8faf6 0%, #f1f5ef 100%);
+            radial-gradient(1100px 520px at 10% 0%, rgba(15, 118, 110, 0.08), transparent 60%),
+            radial-gradient(900px 500px at 90% 10%, rgba(34, 197, 94, 0.07), transparent 55%),
+            linear-gradient(180deg, #f7fbf8 0%, #eef6f1 100%);
+          color: #1f2937;
         }
         h1, h2, h3 {
           font-family: "Trebuchet MS", "Segoe UI", sans-serif;
           letter-spacing: 0.2px;
+          color: #1f2937;
+        }
+        p, span, label, div, li, small {
+          color: #1f2937 !important;
+        }
+        [data-testid="stMarkdownContainer"] p {
+          color: #1f2937 !important;
+        }
+        [data-testid="stCodeBlock"] {
+          border-radius: 10px;
+        }
+        [data-testid="stTextInput"] input,
+        [data-testid="stTextArea"] textarea,
+        [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+          background: #ffffff !important;
+          color: #1f2937 !important;
+          border: 1px solid #d1d5db !important;
+        }
+        [data-testid="stNumberInput"] input {
+          color: #1f2937 !important;
+          background: #ffffff !important;
+        }
+        [data-testid="stSidebar"] {
+          background: #eaf4ee;
+        }
+        .stButton > button {
+          background: #0f766e !important;
+          color: #ffffff !important;
+          border: 1px solid #0f766e !important;
+        }
+        .stButton > button:hover {
+          background: #115e59 !important;
+          color: #ffffff !important;
+        }
+        .stDownloadButton > button {
+          background: #ffffff !important;
+          color: #0f766e !important;
+          border: 1px solid #99d0c9 !important;
+        }
+        [data-baseweb="tab-list"] button {
+          background: #f3f7f4 !important;
+          color: #374151 !important;
+        }
+        [data-baseweb="tab-list"] button[aria-selected="true"] {
+          background: #d9efe5 !important;
+          color: #0f766e !important;
+        }
+        [data-testid="stDataFrame"], table {
+          color: #1f2937 !important;
         }
         .mode-chip {
           display: inline-block;
           padding: 0.2rem 0.6rem;
           border-radius: 999px;
-          background: #0f766e;
-          color: #ffffff;
+          background: #d9efe5;
+          color: #0f766e;
           font-size: 0.8rem;
           margin-bottom: 0.4rem;
+          border: 1px solid #99d0c9;
         }
         .card {
-          border: 1px solid #d3ddd2;
+          border: 1px solid #d1d5db;
           border-radius: 12px;
           padding: 0.8rem 1rem;
-          background: #ffffffcc;
+          background: #ffffffd9;
+          color: #1f2937 !important;
         }
         </style>
         """,
@@ -231,4 +289,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
